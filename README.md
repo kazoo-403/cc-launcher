@@ -1,8 +1,10 @@
 # CC Launcher
 
-Android の Claude アプリで、Claude Code の新規セッション画面を1タップで開くランチャー。
+Android の Claude アプリ（`com.anthropic.claude`）を1タップで前面に出すランチャー。
 
-Claude アプリは起動するとチャット画面が出るので、Claude Code を使うにはメニューから切り替えて新規セッションを作る手間がかかる。このアプリは `https://claude.ai/code` を Claude アプリ（`com.anthropic.claude`）指定で開いて即終了するだけ。Claude アプリが入っていなければブラウザで開く。
+Claude アプリが裏で生きていれば、さっきまで見ていた画面（Claude Code のセッションなど）にそのまま戻る。毎回新規セッションを開くと、見たいだけの時でも入力欄にフォーカスが当たってキーボードが出てしまうため、この形にしている。
+
+Claude アプリの起動用インテントが取れない時だけ、`https://claude.ai/code`（Claude Code の新規セッション画面）を Claude アプリ指定で開く。Claude アプリが入っていなければブラウザで開く。
 
 > Anthropic とは無関係の非公式アプリです。Unofficial; not affiliated with Anthropic.
 
