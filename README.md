@@ -4,7 +4,7 @@ Android の Claude アプリ（`com.anthropic.claude`）を1タップで前面�
 
 Claude アプリが裏で生きていれば、さっきまで見ていた画面（Claude Code のセッションなど）にそのまま戻る。毎回新規セッションを開くと、見たいだけの時でも入力欄にフォーカスが当たってキーボードが出てしまうため、この形にしている。
 
-Claude アプリの起動用インテントが取れない時だけ、`https://claude.ai/code`（Claude Code の新規セッション画面）を Claude アプリ指定で開く。Claude アプリが入っていなければブラウザで開く。
+Claude アプリが起動し直しになった時（「使用状況へのアクセス」を許可していて、前面に出た画面が前回と別のインスタンスだった時）と、起動用インテントが取れない時は、`https://claude.ai/code`（Claude Code の新規セッション画面）を Claude アプリ指定で開く。使用状況へのアクセスが無ければ前面に出すだけ。Claude アプリが入っていなければブラウザで開く。
 
 > Anthropic とは無関係の非公式アプリです。Unofficial; not affiliated with Anthropic.
 
