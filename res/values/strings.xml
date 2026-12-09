@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">CC Launcher</string>
+    <!-- 新しい版の置き場（末尾は /）。空なら自動更新しない。手元では res-local で上書きする -->
+    <string name="update_url" translatable="false"></string>
 </resources>

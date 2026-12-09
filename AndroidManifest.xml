@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.kazoo403.cclauncher"
-    android:versionCode="3"
-    android:versionName="1.2">
+    android:versionCode="13"
+    android:versionName="1.3.9">
 
     <!-- 「使用状況へのアクセス」の設定画面に出すための宣言（許可は本人が設定画面で出す） -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
+    <!-- 家のLANから新しい版を取ってきて入れ替える（update_url が空なら使わない） -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <!-- Android 11以降、他アプリの起動用インテントを引くには可視性の宣言が要る -->
     <queries>
@@ -14,7 +18,8 @@
 
     <application
         android:label="@string/app_name"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:networkSecurityConfig="@xml/network_security_config">
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -5,9 +5,13 @@ import android.app.AppOpsManager;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageInstaller;
 import android.net.Uri;
+import android.widget.Toast;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -23,6 +27,7 @@ import java.lang.reflect.Method;
 // 生きていたかどうかは他アプリから直接は見えないので、「使用状況へのアクセス」の記録で、
 // 前面に出た Claude の画面が前回と同じインスタンスか（＝起動し直していないか）を見て判断する。
 // 使用状況へのアクセスが無い時は、前面に出すだけ（v1.1 と同じ）。
+// あわせて、家のLANに新しい版があれば取ってくる（Updater）。
 public class MainActivity extends Activity {
     private static final String TAG = "CCLauncher";
     private static final String URL = "https://claude.ai/code";
@@ -31,14 +36,97 @@ public class MainActivity extends Activity {
     private static final long POLL_TIMEOUT_MS = 6000;
     private static final long LOOKBACK_MS = 30L * 24 * 60 * 60 * 1000;
 
+    private static final long INSTALL_WAIT_MS = 8000;
+    private boolean waitingInstall;
+    private BroadcastReceiver installReceiver;
+
     private final Handler handler = new Handler(Looper.getMainLooper());
     private UsageStatsManager usm;
     private long launchedAt;
     private int previousInstance;
+    private long previousSeenAt; // 起動前に見えていた Claude の最後の記録の時刻（記録の時計で）
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // 新しい版を落としてあれば、今回は Claude を開かずに入れ替える。
+        // 結果（確認画面が要るか）はこの（透明な）画面を開いたまま受け取り、確認画面もここから出す。
+        // 待っても結果が来なければ、諦めて Claude を開く
+        if (Updater.pendingFile(this).exists()) {
+            registerInstallReceiver();
+            if (Updater.installIfReady(this)) {
+                // 待ち時間は onResume から数える（下）
+                waitingInstall = true;
+                return;
+            }
+        }
+        openClaude();
+    }
+
+    @SuppressWarnings("deprecation") // registerReceiver の2引数版・getParcelableExtra(String) は古い Android 用
+    private void registerInstallReceiver() {
+        installReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent in) {
+                int status = in.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+                String message = in.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
+                Log.i(TAG, "install status=" + status + " " + message);
+                if (!waitingInstall) return;
+                if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                    Intent confirm = in.getParcelableExtra(Intent.EXTRA_INTENT);
+                    if (confirm != null) {
+                        waitingInstall = false;
+                        startActivity(confirm);
+                        finish();
+                    }
+                    // 確認画面の Intent が無ければ、待ち時間切れで Claude を開く
+                } else if (status != PackageInstaller.STATUS_SUCCESS) {
+                    // 取り消し・失敗。APK は捨てる（同じ版は1日たつまで取り直さない＝Updater）。今回は Claude を開く
+                    waitingInstall = false;
+                    Updater.pendingFile(c).delete();
+                    Toast.makeText(c, "更新できなかった: " + message, Toast.LENGTH_LONG).show();
+                    openClaude();
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter(Updater.ACTION_INSTALL_RESULT);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(installReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(installReceiver, filter);
+        }
+    }
+
+    // 入れ替えの結果待ちの時間切れ。Play プロテクトの確認など別の画面が前に出ている間は数えない
+    // （数えると、その画面の上に Claude をかぶせて消してしまう）。この画面が前に戻った時から数える
+    private final Runnable installTimeout = () -> {
+        if (!waitingInstall) return;
+        waitingInstall = false;
+        Log.i(TAG, "install result timeout: open Claude");
+        openClaude();
+    };
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (waitingInstall) handler.postDelayed(installTimeout, INSTALL_WAIT_MS);
+    }
+
+    @Override
+    protected void onPause() {
+        handler.removeCallbacks(installTimeout);
+        super.onPause();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (installReceiver != null) unregisterReceiver(installReceiver);
+        super.onDestroy();
+    }
+
+    private void openClaude() {
+        Updater.checkInBackground(this);
+
         Intent launch = getPackageManager().getLaunchIntentForPackage(CLAUDE_PACKAGE);
         if (launch == null) {
             openUrl();
@@ -64,13 +152,16 @@ public class MainActivity extends Activity {
 
     private void poll() {
         long now = System.currentTimeMillis();
-        UsageEvents events = usm.queryEvents(launchedAt - 1000, now + 1000);
+        // 端末によっては記録の時刻が実時間より遅れる（Fire HD 8 で約1秒）。launchedAt と比べず、
+        // 起動前に見えていた最後の記録より新しいかで見分ける（同じ時計どうしで比べる）
+        long from = previousSeenAt > 0 ? previousSeenAt : launchedAt - 5000;
+        UsageEvents events = usm.queryEvents(from, now + 1000);
         UsageEvents.Event e = new UsageEvents.Event();
         while (events.hasNextEvent()) {
             events.getNextEvent(e);
             if (!CLAUDE_PACKAGE.equals(e.getPackageName())) continue;
             if (e.getEventType() != UsageEvents.Event.ACTIVITY_RESUMED) continue;
-            if (e.getTimeStamp() < launchedAt) continue;
+            if (e.getTimeStamp() <= previousSeenAt || e.getTimeStamp() < from) continue;
             int instance = instanceOf(e);
             // 番号が読めない端末（-1）は判断できないので、前面に出すだけ（v1.1 と同じ）。
             // 前回の画面が分からない（初回・記録切れ＝0）なら起動し直し扱い
@@ -102,6 +193,7 @@ public class MainActivity extends Activity {
             if (t == UsageEvents.Event.ACTIVITY_RESUMED || t == UsageEvents.Event.ACTIVITY_PAUSED
                     || t == UsageEvents.Event.ACTIVITY_STOPPED) {
                 last = instanceOf(e);
+                previousSeenAt = e.getTimeStamp();
             }
         }
         return last;

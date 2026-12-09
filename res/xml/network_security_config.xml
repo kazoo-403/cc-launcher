@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 更新の置き場は家のLANの http なので平文を許す。APK は署名で確かめるので、すり替えられても入らない -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

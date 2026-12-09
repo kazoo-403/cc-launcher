@@ -1,7 +1,8 @@
 ﻿# Gradle を使わず、Android SDK の build-tools だけで APK を作る
 # 使い方: .\build.ps1          （ビルドだけ）
 #         .\build.ps1 -Install （ビルドして adb で接続中のスマホに入れる）
-param([switch]$Install)
+#         .\build.ps1 -Publish （ビルドして dist\ に APK と version.json を置く。update-server.ps1 がこれを配る）
+param([switch]$Install, [switch]$Publish)
 $ErrorActionPreference = 'Stop'
 
 $sdk = "$env:LOCALAPPDATA\Android\Sdk"
@@ -52,6 +53,20 @@ if (-not (Test-Path $keystore)) {
     --out "$out\claude-code-launcher.apk" "$out\aligned.apk"
 if ($LASTEXITCODE -ne 0) { throw 'apksigner failed' }
 Write-Host "Built: $out\claude-code-launcher.apk"
+
+if ($Publish) {
+    $dist = "$root\dist"
+    New-Item -ItemType Directory -Force $dist | Out-Null
+    $m = [xml](Get-Content "$root\AndroidManifest.xml" -Raw -Encoding UTF8)
+    $ns = 'http://schemas.android.com/apk/res/android'
+    $code = [int]$m.manifest.GetAttribute('versionCode', $ns)
+    $name = $m.manifest.GetAttribute('versionName', $ns)
+    # APK を先に置き、version.json は最後に書く（版番号だけ先に上がって古い APK を配らないように）
+    Copy-Item "$out\claude-code-launcher.apk" "$dist\claude-code-launcher.apk" -Force
+    $json = (@{ versionCode = $code; versionName = $name } | ConvertTo-Json -Compress)
+    [IO.File]::WriteAllText("$dist\version.json", $json, (New-Object Text.UTF8Encoding $false))
+    Write-Host "Published: $dist ($name / $code)"
+}
 
 if ($Install) {
     adb install -r "$out\claude-code-launcher.apk"
